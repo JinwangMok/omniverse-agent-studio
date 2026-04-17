@@ -1,0 +1,14 @@
+[package]
+title = "Omniverse Studio Agent Extension"
+description = "Loads a default USD stage on startup for the omniverse-agent-studio project."
+version = "0.1.0"
+authors = ["omniverse-agent-studio"]
+category = "Simulation"
+
+[dependencies]
+"omni.usd" = {}
+"omni.ext" = {}
+"omni.services.livestream.webrtc" = {}
+
+[[python.module]]
+name = "omni.studio.agent"

@@ -1,0 +1,51 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+*.egg
+
+# Node
+node_modules/
+.next/
+out/
+dist/
+.npm/
+
+# Environment — never commit real credentials
+.env
+.env.local
+.env.*.local
+
+# USD binary caches (keep .usda source, ignore compiled binary)
+stages/*.usdc
+stages/*.usdz
+stages/.usd_cache/
+
+# Isaac Sim local caches
+docker/isaac-sim/
+
+# OMC state (session-local only) — match at any depth
+**/.omc/state/
+.omc/state/
+**/.omc/logs/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Logs
+*.log
+logs/

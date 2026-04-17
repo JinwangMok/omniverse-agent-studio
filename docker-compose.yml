@@ -1,0 +1,132 @@
+version: "3.9"
+
+networks:
+  studio-net:
+    driver: bridge
+
+volumes:
+  isaac-cache-main:
+  isaac-cache-compute:
+  isaac-logs:
+  isaac-config:
+  isaac-data:
+
+services:
+  isaac-sim:
+    image: ${ISAAC_SIM_IMAGE:-nvcr.io/nvidia/isaac-sim:6.0.0-dev2}
+    container_name: isaac-sim
+    network_mode: host
+    runtime: nvidia
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    environment:
+      ACCEPT_EULA: "Y"
+      PRIVACY_CONSENT: "Y"
+      ISAACSIM_HOST: ${ISAACSIM_HOST:-127.0.0.1}
+      ISAACSIM_SIGNAL_PORT: ${ISAACSIM_SIGNAL_PORT:-49100}
+      ISAACSIM_STREAM_PORT: ${ISAACSIM_STREAM_PORT:-47998}
+    volumes:
+      - ./stages:/workspace/stages:rw
+      - isaac-cache-main:/isaac-sim/.cache:rw
+      - isaac-cache-compute:/isaac-sim/.nv/ComputeCache:rw
+      - isaac-logs:/isaac-sim/.nvidia-omniverse/logs:rw
+      - isaac-config:/isaac-sim/.nvidia-omniverse/config:rw
+      - isaac-data:/isaac-sim/.local/share/ov/data:rw
+    command: >
+      ./runheadless.sh -v
+      --/app/defaultScene=/workspace/stages/default.usda
+    restart: unless-stopped
+
+  usd-mcp:
+    build:
+      context: ./services/usd-mcp
+      dockerfile: Dockerfile
+    container_name: usd-mcp
+    networks:
+      - studio-net
+    ports:
+      - "${USD_MCP_PORT:-8001}:8001"
+    volumes:
+      - ./stages:/workspace/stages:rw
+    environment:
+      DEFAULT_STAGE: ${DEFAULT_STAGE:-/workspace/stages/default.usda}
+      USD_MCP_PORT: ${USD_MCP_PORT:-8001}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  blender-mcp:
+    build:
+      context: ./services/blender-mcp
+      dockerfile: Dockerfile
+    container_name: blender-mcp
+    networks:
+      - studio-net
+    ports:
+      - "${BLENDER_MCP_PORT:-8002}:8002"
+    volumes:
+      - ./stages:/workspace/stages:rw
+    environment:
+      BLENDER_MCP_PORT: ${BLENDER_MCP_PORT:-8002}
+      DEFAULT_STAGE: ${DEFAULT_STAGE:-/workspace/stages/default.usda}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8002/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  agent:
+    build:
+      context: ./services/agent
+      dockerfile: Dockerfile
+    container_name: agent
+    networks:
+      - studio-net
+    ports:
+      - "${AGENT_PORT:-8080}:8080"
+    volumes:
+      - ./stages:/workspace/stages:rw
+    environment:
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      USD_MCP_URL: http://usd-mcp:8001/mcp
+      BLENDER_MCP_URL: http://blender-mcp:8002/mcp
+      ISAACSIM_HOST: ${ISAACSIM_HOST:-host.docker.internal}
+      AGENT_PORT: ${AGENT_PORT:-8080}
+      DEFAULT_STAGE: ${DEFAULT_STAGE:-/workspace/stages/default.usda}
+    depends_on:
+      - usd-mcp
+      - blender-mcp
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    container_name: web
+    networks:
+      - studio-net
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    environment:
+      NEXT_PUBLIC_AGENT_URL: http://localhost:${AGENT_PORT:-8080}
+      NEXT_PUBLIC_ISAACSIM_HOST: ${ISAACSIM_HOST:-127.0.0.1}
+      NEXT_PUBLIC_SIGNAL_PORT: ${ISAACSIM_SIGNAL_PORT:-49100}
+      NEXT_PUBLIC_STREAM_PORT: ${ISAACSIM_STREAM_PORT:-47998}
+    depends_on:
+      - agent
+    restart: unless-stopped

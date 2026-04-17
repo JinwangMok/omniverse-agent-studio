@@ -1,0 +1,40 @@
+# Docker Compose fragment for Isaac Sim WebRTC streaming service.
+# Merge into docker-compose.yml with: docker compose -f docker-compose.yml -f services/isaac-sim/compose.fragment.yml up
+services:
+  isaac-sim:
+    build:
+      context: ./services/isaac-sim
+      dockerfile: Dockerfile
+      args:
+        ISAAC_SIM_IMAGE: ${ISAAC_SIM_IMAGE:-nvcr.io/nvidia/isaac-sim:6.0.0-dev2}
+    container_name: isaac-sim
+    network_mode: host
+    runtime: nvidia
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    environment:
+      ACCEPT_EULA: "Y"
+      PRIVACY_CONSENT: "Y"
+      ISAACSIM_HOST: ${ISAACSIM_HOST:-127.0.0.1}
+      ISAACSIM_SIGNAL_PORT: ${ISAACSIM_SIGNAL_PORT:-49100}
+      ISAACSIM_STREAM_PORT: ${ISAACSIM_STREAM_PORT:-47998}
+      DEFAULT_STAGE: ${DEFAULT_STAGE:-/workspace/stages/default.usda}
+    volumes:
+      - ./stages:/workspace/stages:rw
+      - isaac-cache-main:/isaac-sim/.cache:rw
+      - isaac-cache-compute:/isaac-sim/.nv/ComputeCache:rw
+      - isaac-logs:/isaac-sim/.nvidia-omniverse/logs:rw
+      - isaac-config:/isaac-sim/.nvidia-omniverse/config:rw
+      - isaac-data:/isaac-sim/.local/share/ov/data:rw
+    healthcheck:
+      test: ["CMD", "/healthcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+    restart: unless-stopped
